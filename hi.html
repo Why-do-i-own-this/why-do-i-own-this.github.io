@@ -52,47 +52,94 @@
     const canvas = document.getElementById('space');
     const ctx = canvas.getContext('2d');
 
+    // 3D starfield: stars fly toward the viewer with real depth and perspective
+    const numStars = 320;
+    const depth = 1200;       // how far away new stars spawn
     let stars = [];
-    const numStars = 140;
+    let w, h, cx, cy;
+    let mouseRX = 0, mouseRY = 0, targetRX = 0, targetRY = 0;
 
     function resize() {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+      w = canvas.width = window.innerWidth;
+      h = canvas.height = window.innerHeight;
+      cx = w / 2;
+      cy = h / 2;
+    }
+
+    function spawnStar(z) {
+      return {
+        x: (Math.random() - 0.5) * w * 2.2,
+        y: (Math.random() - 0.5) * h * 2.2,
+        z: z !== undefined ? z : Math.random() * depth,
+        // blue-white color mix: some icy blue, some pale white-blue
+        r: Math.random() < 0.65 ? 120 : 200,
+        g: Math.random() < 0.65 ? 180 : 225,
+        b: Math.random() < 0.65 ? 255 : 255,
+        tw: Math.random() * Math.PI * 2
+      };
     }
 
     function initStars() {
       stars = [];
-      for (let i = 0; i < numStars; i++) {
-        stars.push({
-          x: Math.random() * canvas.width,
-          y: Math.random() * canvas.height,
-          size: Math.random() * 1.8 + 0.3,
-          speed: Math.random() * 0.4 + 0.1,
-          opacity: Math.random() * 0.8 + 0.2
-        });
-      }
+      for (let i = 0; i < numStars; i++) stars.push(spawnStar());
     }
 
     function animate() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      // translucent clear creates the motion-trail glow effect
+      ctx.fillStyle = 'rgba(4, 5, 10, 0.32)';
+      ctx.fillRect(0, 0, w, h);
 
-      for (let star of stars) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${star.opacity})`;
+      // ease the camera toward the pointer for a gentle parallax tilt
+      mouseRX += (targetRX - mouseRX) * 0.04;
+      mouseRY += (targetRY - mouseRY) * 0.04;
+
+      const speed = 4.2;
+
+      for (let i = 0; i < stars.length; i++) {
+        const s = stars[i];
+        s.z -= speed;
+        s.tw += 0.04;
+
+        if (s.z < 1) {
+          stars[i] = spawnStar(depth);
+          continue;
+        }
+
+        // perspective projection
+        const k = 128 / s.z;
+        const px = cx + s.x * k + mouseRY * 60 * (1 - s.z / depth);
+        const py = cy + s.y * k + mouseRX * 60 * (1 - s.z / depth);
+
+        if (px < -50 || px > w + 50 || py < -50 || py > h + 50) continue;
+
+        // closer stars are bigger, brighter and leave a longer streak
+        const depthFade = 1 - s.z / depth;
+        const size = Math.max(0.4, (1 - s.z / depth) * 3.2);
+        const twinkle = 0.65 + Math.sin(s.tw) * 0.35;
+        const alpha = Math.min(1, depthFade * 1.4) * twinkle;
+
+        // radial glow so near stars bloom blue
+        const glow = ctx.createRadialGradient(px, py, 0, px, py, size * 6);
+        glow.addColorStop(0, `rgba(${s.r}, ${s.g}, ${s.b}, ${alpha})`);
+        glow.addColorStop(0.4, `rgba(${s.r}, ${s.g}, ${s.b}, ${alpha * 0.35})`);
+        glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+        ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+        ctx.arc(px, py, size * 6, 0, Math.PI * 2);
         ctx.fill();
 
-        // Drift slowly upward and slightly right
-        star.y -= star.speed;
-        star.x += star.speed * 0.25;
-
-        // Wrap around screen edges
-        if (star.y < 0) {
-          star.y = canvas.height;
-          star.x = Math.random() * canvas.width;
-        }
-        if (star.x > canvas.width) {
-          star.x = 0;
+        // motion streak for near stars
+        if (s.z < depth * 0.45) {
+          const prev = 128 / (s.z + speed * 3);
+          const pxPrev = cx + s.x * prev;
+          const pyPrev = cy + s.y * prev;
+          ctx.strokeStyle = `rgba(${s.r}, ${s.g}, ${s.b}, ${alpha * 0.5})`;
+          ctx.lineWidth = size * 0.8;
+          ctx.beginPath();
+          ctx.moveTo(pxPrev, pyPrev);
+          ctx.lineTo(px, py);
+          ctx.stroke();
         }
       }
 
@@ -102,6 +149,11 @@
     window.addEventListener('resize', () => {
       resize();
       initStars();
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      targetRX = (e.clientY / h - 0.5) * -2;
+      targetRY = (e.clientX / w - 0.5) * -2;
     });
 
     resize();
