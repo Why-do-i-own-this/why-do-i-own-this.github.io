@@ -3,29 +3,32 @@
 ## Product intent & audience
 
 - Personal/landing-style website with a striking animated visual backdrop; audience appears general/visitor-facing.
-- Site content (text) sits on top of a decorative animated background layer.
+- Now includes an embedded playable chess game as a core interactive feature alongside the decorative animated background.
 
 ## Brand personality & voice
 
-- Sleek, cosmic, tech-forward vibe; user's palette is black + white with only a touch of blue — avoid heavy blue color washes (e.g. aurora/northern-lights effects were explicitly rejected).
+- Sleek, cosmic, tech-forward vibe; black + white palette with only a touch of blue — avoid heavy blue color washes (aurora/northern-lights effects explicitly rejected).
 
 ## Visual design & UX direction
 
-- Background: animated 3D starfield flying toward the viewer through dark space, purely decorative behind foreground text; must not block pointer events or hurt readability.
-- Palette: black base, mostly white stars; only ~1 in 7 stars carries a faint icy-blue tint. Avoid saturated blue dominance.
-- Effects: sharp "warp" streaks as stars pass, bright white cores on closest stars, per-star subtle twinkle, gently "breathing" flight speed, occasional shooting stars, soft dark vignette for a cinematic feel.
-- Interaction: mouse movement tilts the scene for parallax.
+- Background: animated 3D starfield flying toward the viewer through dark space, purely decorative behind foreground content; must not block pointer events or hurt readability.
+- Palette: black base, mostly white stars; only ~1 in 7 stars carries a faint icy-blue tint.
+- Effects: warp streaks on close stars, bright white cores, per-star twinkle, gently breathing flight speed, occasional shooting stars, soft dark vignette; mouse-tilt parallax.
+- Chess game rendered as a dark glass (translucent) panel below the heading so the starfield glows through; pieces/styling follow the black/white palette with subtle blue hints.
+- Chess UX: legal-move dots, capture rings, king square glows red on check, move list, captured-pieces display, New game/Undo buttons, promotion picker modal.
+- Must work with both mouse and touch.
 - Quality: sharp rendering on high-DPI screens; respect `prefers-reduced-motion`.
 - Avoid: flat 2D backgrounds; aurora-like colored washes.
 
 ## Decisions, constraints & rationale
 
-- Replaced earlier flat 2D starfield with a real 3D canvas implementation for depth and dynamism.
-- Rebuilt animation after user feedback: desaturated toward black/white with rare blue accents, added streak quality, twinkle, shooting stars, vignette.
+- Replaced flat 2D starfield with real 3D canvas for depth and dynamism; later desaturated per feedback, adding streaks, twinkle, shooting stars, vignette.
 - Mouse-tilt parallax adds interactivity without extra UI; fully client-side, no external assets.
+- Chess uses a proper chess rules library (legal moves, castling, en passant, check/checkmate) rather than hand-rolled logic; no AI opponent yet — two-player local only.
 
 ## Open questions & assumptions
 
-- Exact purpose/site type of the page is unknown (personal site? portfolio? landing page?).
-- Performance on low-end devices not yet verified; may need reduced-motion or particle-count fallback.
-- User may want further tuning (speed, or blue removed entirely).
+- Exact site type still unknown (personal site? portfolio? landing page?).
+- Chess: user may want a computer opponent (AI), larger pieces, or board flipping.
+- Performance on low-end devices unverified; may need particle-count or reduced-motion fallback.
+- Possible future tuning: starfield speed, or removing blue entirely.
