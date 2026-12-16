@@ -32,6 +32,15 @@
       z-index: 0;
     }
 
+    /* soft vignette to focus the center, purely decorative */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background: radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, 0.55) 100%);
+    }
+
     h1 {
       position: relative;
       z-index: 1;
@@ -49,118 +58,222 @@
 <body>
 
   <canvas id="space"></canvas>
+  <div class="vignette"></div>
   <h1>hi idk why I own this</h1>
 
   <script>
     const canvas = document.getElementById('space');
     const ctx = canvas.getContext('2d');
 
-    // 3D starfield: stars fly toward the viewer with real depth and perspective
-    const numStars = 320;
-    const depth = 1200;       // how far away new stars spawn
+    /*
+      3D warp starfield. Black space, mostly white stars, a rare pale-blue one.
+      Stars accelerate from deep space past the viewer with perspective streaks.
+    */
+    const DEPTH = 1600;
+    const FOCAL = 320;
+    const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
     let stars = [];
-    let w, h, cx, cy;
-    let mouseRX = 0, mouseRY = 0, targetRX = 0, targetRY = 0;
+    let meteors = [];
+    let w, h, cx, cy, dpr;
+    let baseSpeed = 1.6;
+    let speed = baseSpeed;
+    let mouseX = 0, mouseY = 0, camX = 0, camY = 0;
 
     function resize() {
-      w = canvas.width = window.innerWidth;
-      h = canvas.height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       cx = w / 2;
       cy = h / 2;
+      initStars();
+    }
+
+    // mostly white, ~15% get a faint icy-blue tint
+    function starColor() {
+      if (Math.random() < 0.15) {
+        const t = 0.25 + Math.random() * 0.3;
+        return { r: 205 - t * 40, g: 225 - t * 20, b: 255, blue: true };
+      }
+      const v = 215 + Math.random() * 40;
+      return { r: v, g: v, b: Math.min(255, v + 12), blue: false };
     }
 
     function spawnStar(z) {
+      const c = starColor();
       return {
-        x: (Math.random() - 0.5) * w * 2.2,
-        y: (Math.random() - 0.5) * h * 2.2,
-        z: z !== undefined ? z : Math.random() * depth,
-        // blue-white color mix: some icy blue, some pale white-blue
-        r: Math.random() < 0.65 ? 120 : 200,
-        g: Math.random() < 0.65 ? 180 : 225,
-        b: Math.random() < 0.65 ? 255 : 255,
-        tw: Math.random() * Math.PI * 2
+        x: (Math.random() - 0.5) * w * 2.4,
+        y: (Math.random() - 0.5) * h * 2.4,
+        z: z !== undefined ? z : Math.random() * DEPTH,
+        r: c.r, g: c.g, b: c.b,
+        mag: 0.55 + Math.random() * 0.45,   // brightness of the star
+        tw: Math.random() * Math.PI * 2,
+        twSpeed: 0.015 + Math.random() * 0.03
       };
     }
 
     function initStars() {
+      const target = Math.min(460, Math.floor((w * h) / 3200));
       stars = [];
-      for (let i = 0; i < numStars; i++) stars.push(spawnStar());
+      for (let i = 0; i < target; i++) stars.push(spawnStar());
     }
 
+    function spawnMeteor() {
+      const edge = Math.floor(Math.random() * 4);
+      const m = 80;
+      let x, y;
+      if (edge === 0) { x = Math.random() * w; y = -m; }
+      else if (edge === 1) { x = w + m; y = Math.random() * h; }
+      else if (edge === 2) { x = Math.random() * w; y = h + m; }
+      else { x = -m; y = Math.random() * h; }
+
+      const angle = Math.atan2(cy + (Math.random() - 0.5) * h * 0.6 - y,
+                               cx + (Math.random() - 0.5) * w * 0.6 - x);
+      const sp = 7 + Math.random() * 6;
+      meteors.push({
+        x, y,
+        vx: Math.cos(angle) * sp,
+        vy: Math.sin(angle) * sp,
+        life: 1,
+        decay: 0.008 + Math.random() * 0.008
+      });
+    }
+
+    function project(s, zOff) {
+      const z = s.z + zOff;
+      const k = FOCAL / z;
+      return {
+        px: cx + s.x * k + camX * (1 - s.z / DEPTH) * 90,
+        py: cy + s.y * k + camY * (1 - s.z / DEPTH) * 90,
+        k
+      };
+    }
+
+    let frame = 0;
+
     function animate() {
-      // translucent clear creates the motion-trail glow effect
-      ctx.fillStyle = 'rgba(4, 5, 10, 0.32)';
+      frame++;
+
+      // translucent clear leaves short, clean motion trails
+      ctx.fillStyle = 'rgba(3, 4, 8, 0.42)';
       ctx.fillRect(0, 0, w, h);
 
-      // ease the camera toward the pointer for a gentle parallax tilt
-      mouseRX += (targetRX - mouseRX) * 0.04;
-      mouseRY += (targetRY - mouseRY) * 0.04;
+      // ease the camera; pointer gently steers the whole starfield
+      camX += (mouseX - camX) * 0.035;
+      camY += (mouseY - camY) * 0.035;
 
-      const speed = 4.2;
+      // gentle breathing of warp speed
+      speed += (baseSpeed + Math.sin(frame * 0.004) * 0.7 - speed) * 0.02;
 
       for (let i = 0; i < stars.length; i++) {
         const s = stars[i];
-        s.z -= speed;
-        s.tw += 0.04;
+        s.z -= REDUCED ? speed * 0.3 : speed;
+        s.tw += s.twSpeed;
 
         if (s.z < 1) {
-          stars[i] = spawnStar(depth);
+          stars[i] = spawnStar(DEPTH);
           continue;
         }
 
-        // perspective projection
-        const k = 128 / s.z;
-        const px = cx + s.x * k + mouseRY * 60 * (1 - s.z / depth);
-        const py = cy + s.y * k + mouseRX * 60 * (1 - s.z / depth);
+        const near = project(s, 0);
+        const px = near.px, py = near.py;
+        if (px < -60 || px > w + 60 || py < -60 || py > h + 60) continue;
 
-        if (px < -50 || px > w + 50 || py < -50 || py > h + 50) continue;
+        const depthFade = 1 - s.z / DEPTH;
+        const twinkle = REDUCED ? 1 : 0.7 + Math.sin(s.tw) * 0.3;
+        const alpha = Math.min(1, depthFade * 1.5) * s.mag * twinkle;
+        const size = Math.max(0.35, depthFade * 2.4 * s.mag);
 
-        // closer stars are bigger, brighter and leave a longer streak
-        const depthFade = 1 - s.z / depth;
-        const size = Math.max(0.4, (1 - s.z / depth) * 3.2);
-        const twinkle = 0.65 + Math.sin(s.tw) * 0.35;
-        const alpha = Math.min(1, depthFade * 1.4) * twinkle;
+        // crisp streak from previous position toward the viewer
+        const prev = project(s, speed * 4);
+        const dx = px - prev.px, dy = py - prev.py;
+        const streak = Math.hypot(dx, dy);
 
-        // radial glow so near stars bloom blue
-        const glow = ctx.createRadialGradient(px, py, 0, px, py, size * 6);
-        glow.addColorStop(0, `rgba(${s.r}, ${s.g}, ${s.b}, ${alpha})`);
-        glow.addColorStop(0.4, `rgba(${s.r}, ${s.g}, ${s.b}, ${alpha * 0.35})`);
-        glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(px, py, size * 6, 0, Math.PI * 2);
-        ctx.fill();
-
-        // motion streak for near stars
-        if (s.z < depth * 0.45) {
-          const prev = 128 / (s.z + speed * 3);
-          const pxPrev = cx + s.x * prev;
-          const pyPrev = cy + s.y * prev;
-          ctx.strokeStyle = `rgba(${s.r}, ${s.g}, ${s.b}, ${alpha * 0.5})`;
-          ctx.lineWidth = size * 0.8;
+        if (streak > 1.2) {
+          const grad = ctx.createLinearGradient(prev.px, prev.py, px, py);
+          grad.addColorStop(0, `rgba(${s.r},${s.g},${s.b},0)`);
+          grad.addColorStop(1, `rgba(${s.r},${s.g},${s.b},${alpha * 0.85})`);
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = size * 1.15;
+          ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.moveTo(pxPrev, pyPrev);
+          ctx.moveTo(prev.px, prev.py);
           ctx.lineTo(px, py);
           ctx.stroke();
+        } else {
+          // distant star: soft round point with a faint halo
+          const halo = ctx.createRadialGradient(px, py, 0, px, py, size * 4);
+          halo.addColorStop(0, `rgba(${s.r},${s.g},${s.b},${alpha})`);
+          halo.addColorStop(0.35, `rgba(${s.r},${s.g},${s.b},${alpha * 0.3})`);
+          halo.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(px, py, size * 4, 0, Math.PI * 2);
+          ctx.fill();
         }
+
+        // bright core on close stars
+        if (depthFade > 0.75) {
+          ctx.fillStyle = `rgba(255,255,255,${(depthFade - 0.75) * 2.5 * twinkle})`;
+          ctx.beginPath();
+          ctx.arc(px, py, size * 0.75, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // shooting stars, occasionally
+      if (!REDUCED && Math.random() < 0.004 && meteors.length < 2) spawnMeteor();
+      for (let i = meteors.length - 1; i >= 0; i--) {
+        const m = meteors[i];
+        m.x += m.vx;
+        m.y += m.vy;
+        m.life -= m.decay;
+        if (m.life <= 0 || m.x < -120 || m.x > w + 120 || m.y < -120 || m.y > h + 120) {
+          meteors.splice(i, 1);
+          continue;
+        }
+        const tail = 14;
+        const grad = ctx.createLinearGradient(m.x, m.y, m.x - m.vx * tail, m.y - m.vy * tail);
+        grad.addColorStop(0, `rgba(255,255,255,${0.85 * m.life})`);
+        grad.addColorStop(0.3, `rgba(210,228,255,${0.35 * m.life})`);
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y);
+        ctx.lineTo(m.x - m.vx * tail, m.y - m.vy * tail);
+        ctx.stroke();
       }
 
       requestAnimationFrame(animate);
     }
 
-    window.addEventListener('resize', () => {
-      resize();
-      initStars();
-    });
+    window.addEventListener('resize', resize);
 
     window.addEventListener('mousemove', (e) => {
-      targetRX = (e.clientY / h - 0.5) * -2;
-      targetRY = (e.clientX / w - 0.5) * -2;
+      mouseX = (e.clientX / w - 0.5) * 2;
+      mouseY = (e.clientY / h - 0.5) * 2;
+    });
+
+    // subtle idle drift so the scene keeps moving on touch devices
+    let touch = false;
+    window.addEventListener('touchmove', (e) => {
+      if (!e.touches[0]) return;
+      touch = true;
+      mouseX = (e.touches[0].clientX / w - 0.5) * 2;
+      mouseY = (e.touches[0].clientY / h - 0.5) * 2;
+    }, { passive: true });
+    window.addEventListener('touchend', () => {
+      touch = false;
+      mouseX = Math.sin(frame * 0.001) * 0.4;
+      mouseY = Math.cos(frame * 0.0008) * 0.4;
     });
 
     resize();
-    initStars();
     animate();
   </script>
 
