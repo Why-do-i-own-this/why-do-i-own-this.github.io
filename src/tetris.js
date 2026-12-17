@@ -24,7 +24,6 @@ const PALETTE = {
   J: '#c3cbdb',
   L: '#98a4bc'
 };
-const BLUE_HINT = '#9db8e8';
 
 const SHAPES = {
   I: [[0, 1], [1, 1], [2, 1], [3, 1]],
@@ -90,24 +89,16 @@ function collides(px, py, cells) {
   return false;
 }
 
-function cellsAt(px, py, cells) {
-  return cells.map(([x, y]) => ({ x: px + x, y: py + y }));
-}
-
 function rotate() {
-  // rotate 90deg around the piece's local center
-  const rotated = cur.cells.map(([x, y], ) => [0, 0]);
-  rotated.forEach((_, i) => {
-    rotated[i] = [cur.cells[i].y, -cur.cells[i].x];
-  });
-  // normalize so min is 0
-  const minX = Math.min(...rotated.map(c => c[0]));
-  const minY = Math.min(...rotated.map(c => c[1]));
-  const norm = rotated.map(([x, y]) => [x - minX, y - minY]);
+  // rotate 90deg around the piece's local center, then normalize to origin
+  const rotated = cur.cells.map((c) => ({ x: c.y, y: -c.x }));
+  const minX = Math.min(...rotated.map((c) => c.x));
+  const minY = Math.min(...rotated.map((c) => c.y));
+  const norm = rotated.map((c) => ({ x: c.x - minX, y: c.y - minY }));
 
   for (const kick of [0, -1, 1, -2, 2]) {
     if (!collides(cur.x + kick, cur.y, norm)) {
-      cur.cells = norm.map(([x, y]) => ({ x, y }));
+      cur.cells = norm;
       cur.x += kick;
       return;
     }
@@ -337,8 +328,8 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// touch controls: tap zones left/right rotate/move, swipe down drops
 let tStartX = 0, tStartY = 0, tTime = 0;
+// touch controls: tap to rotate, swipe sideways to move, swipe down to drop
 cv.addEventListener('touchstart', (e) => {
   const t = e.touches[0];
   tStartX = t.clientX;
@@ -359,10 +350,6 @@ cv.addEventListener('touchend', (e) => {
     hardDrop();
   }
 });
-
-// piece buttons so the game is playable by tapping the buttons too
-document.getElementById('t-start').textContent = 'Start';
-pauseBtn.disabled = true;
 
 updateStats();
 draw();
