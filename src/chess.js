@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 
-// Solid glyphs for both colors, tinted with CSS so they render consistently
+/* Unicode chess glyphs rendered with font-size tied to the square, not the viewport,
+   and with a forced font stack so they don't fall back to emoji on some systems. */
 const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
 
 const boardEl = document.getElementById('board');
@@ -51,6 +52,7 @@ function render() {
       }
 
       sq.addEventListener('click', () => onSquare(square));
+      sq.addEventListener('pointerdown', (e) => e.preventDefault());
       boardEl.appendChild(sq);
     }
   }

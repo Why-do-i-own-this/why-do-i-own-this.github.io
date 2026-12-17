@@ -16,13 +16,13 @@
       color: #ffffff;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       min-height: 100vh;
-      overflow-x: hidden;
+      overflow-y: auto;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
       text-align: center;
-      padding: 24px 12px;
+      padding: 48px 12px 64px;
+      gap: 28px;
     }
 
     canvas {
@@ -79,8 +79,8 @@
 
     #board {
       display: grid;
-      grid-template-columns: repeat(8, minmax(34px, 7vmin));
-      grid-template-rows: repeat(8, minmax(34px, 7vmin));
+      grid-template-columns: repeat(8, min(9.5vw, 56px));
+      grid-template-rows: repeat(8, min(9.5vw, 56px));
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 6px;
       overflow: hidden;
@@ -136,7 +136,8 @@
     }
 
     .piece {
-      font-size: calc(min(5.4vmin, 30px));
+      font-size: calc(min(9.5vw, 56px) * 0.78);
+      font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif;
       line-height: 1;
       pointer-events: none;
       transition: transform 0.12s ease;
@@ -249,6 +250,7 @@
       width: 58px;
       height: 58px;
       font-size: 2.1rem;
+      font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif;
       line-height: 1;
       background: rgba(255, 255, 255, 0.06);
       border: 1px solid rgba(255, 255, 255, 0.18);
@@ -266,6 +268,96 @@
       .side { width: 100%; flex-direction: column; gap: 8px; }
       #moves { max-height: 70px; min-height: 60px; }
       h1 { font-size: 1.25rem; }
+    }
+
+    /* ---- tetris ---- */
+
+    .tetris-wrap {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 18px 20px;
+      border-radius: 14px;
+      background: rgba(8, 10, 16, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .tetris-row {
+      display: flex;
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    #tetris {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 6px;
+      background: rgba(4, 5, 10, 0.85);
+      touch-action: none;
+    }
+
+    .tetris-side {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      width: clamp(130px, 16vw, 180px);
+      gap: 10px;
+      text-align: left;
+    }
+
+    .tstat-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: #8b93a8;
+    }
+
+    .tstat {
+      font-size: 1.3rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #eef1f8;
+    }
+
+    #tetris-msg {
+      font-size: 0.9rem;
+      color: #dfe5f2;
+      min-height: 1.2em;
+    }
+
+    .tetris-btns { display: flex; flex-direction: column; gap: 8px; }
+
+    .tetris-btns button {
+      padding: 8px 10px;
+      font-size: 0.82rem;
+      letter-spacing: 0.4px;
+      color: #eef1f8;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .tetris-btns button:hover { background: rgba(255, 255, 255, 0.15); }
+
+    .tkeys {
+      font-size: 0.72rem;
+      line-height: 1.7;
+      color: #8b93a8;
+    }
+
+    .tkeys b {
+      color: #dfe5f2;
+      font-weight: 600;
+    }
+
+    @media (max-width: 640px) {
+      .tetris-row { flex-direction: column; }
+      .tetris-side { width: 100%; }
     }
   </style>
   <meta property="og:image" content="https://bolt.new/static/og_default.png">
@@ -307,7 +399,37 @@
     </div>
   </div>
 
+  <div class="tetris-wrap">
+    <div class="tetris-row">
+      <canvas id="tetris" width="240" height="480"></canvas>
+      <div class="tetris-side">
+        <div>
+          <div class="tstat-label">Score</div>
+          <div class="tstat" id="t-score">0</div>
+        </div>
+        <div>
+          <div class="tstat-label">Lines</div>
+          <div class="tstat" id="t-lines">0</div>
+        </div>
+        <div>
+          <div class="tstat-label">Next</div>
+          <canvas id="t-next" width="96" height="48"></canvas>
+        </div>
+        <div id="tetris-msg">Press Start to play</div>
+        <div class="tetris-btns">
+          <button id="t-start">Start</button>
+          <button id="t-pause">Pause</button>
+        </div>
+        <div class="tkeys">
+          <b>← →</b> move &nbsp; <b>↑</b> rotate<br/>
+          <b>↓</b> soft drop &nbsp; <b>Space</b> hard drop
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script type="module" src="/src/chess.js"></script>
+  <script type="module" src="/src/tetris.js"></script>
 
   <script>
     const canvas = document.getElementById('space');
