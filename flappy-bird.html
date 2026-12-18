@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>my flappy bird game</title>
+  <style>
+    body {
+      margin: 0;
+      background: #dff6ff;
+      font-family: Arial, sans-serif;
+      text-align: center;
+      color: #24445a;
+    }
+    h1 { margin: 18px 0 4px; }
+    p { margin: 5px 0 12px; }
+    canvas {
+      display: block;
+      margin: 0 auto;
+      border: 4px solid #fff;
+      border-radius: 12px;
+      box-shadow: 0 5px 18px #7ba9bd;
+      background: #83d9f2;
+      max-width: calc(100vw - 24px);
+    }
+  </style>
+</head>
+<body>
+  <h1>🐤 FLAPPY BIRD!</h1>
+  <p>click or press SPACE to fly • dont hit the pipes</p>
+  <canvas id="game" width="420" height="560"></canvas>
+
+  <script>
+    var canvas = document.getElementById("game");
+    var ctx = canvas.getContext("2d");
+
+    var birdY = 240;
+    var speed = 0;
+    var pipeX = 440;
+    var pipeTop = 110;
+    var points = 0;
+    var dead = false;
+    var started = false;
+    var best = Number(localStorage.getItem("flappyBest") || 0);
+    var clouds = [{x:60,y:85},{x:250,y:145},{x:360,y:55}];
+
+    function jump() {
+      if (dead) {
+        birdY = 240;
+        speed = 0;
+        pipeX = 440;
+        pipeTop = 80 + Math.random() * 220;
+        points = 0;
+        dead = false;
+        started = true;
+      }
+      started = true;
+      speed = -6.5;
+    }
+
+    canvas.onclick = jump;
+    document.onkeydown = function(e) {
+      if (e.code == "Space") {
+        e.preventDefault();
+        jump();
+      }
+    };
+
+    function drawCloud(x, y) {
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.beginPath();
+      ctx.arc(x, y, 17, 0, Math.PI * 2);
+      ctx.arc(x + 20, y - 8, 22, 0, Math.PI * 2);
+      ctx.arc(x + 42, y, 16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawBird() {
+      // little bird body
+      ctx.fillStyle = "#ffd83d";
+      ctx.beginPath();
+      ctx.ellipse(92, birdY + 12, 19, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#d69b19";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // wing
+      ctx.fillStyle = "#f5b928";
+      ctx.beginPath();
+      ctx.ellipse(86, birdY + 15, 9, 6, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // eye and beak
+      ctx.fillStyle = "white";
+      ctx.beginPath();
+      ctx.arc(101, birdY + 7, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "black";
+      ctx.beginPath();
+      ctx.arc(103, birdY + 7, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ff8b28";
+      ctx.beginPath();
+      ctx.moveTo(108, birdY + 13);
+      ctx.lineTo(123, birdY + 17);
+      ctx.lineTo(108, birdY + 21);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawPipe(x, top) {
+      ctx.fillStyle = "#299b45";
+      ctx.fillRect(x, 0, 58, top);
+      ctx.fillRect(x - 5, top - 18, 68, 18);
+      ctx.fillRect(x, top + 155, 58, 560);
+      ctx.fillRect(x - 5, top + 155, 68, 18);
+
+      ctx.fillStyle = "#52c96b";
+      ctx.fillRect(x + 8, 0, 9, top - 18);
+      ctx.fillRect(x + 8, top + 173, 9, 380);
+      ctx.strokeStyle = "#167333";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, 0, 58, top);
+      ctx.strokeRect(x, top + 155, 58, 560);
+    }
+
+    function game() {
+      // sky
+      var sky = ctx.createLinearGradient(0, 0, 0, 560);
+      sky.addColorStop(0, "#70d5f4");
+      sky.addColorStop(1, "#d3f5ff");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, 420, 560);
+
+      // clouds
+      clouds.forEach(function(c) {
+        drawCloud(c.x, c.y);
+        if (started && !dead) c.x -= 0.35;
+        if (c.x < -60) c.x = 470;
+      });
+
+      // ground
+      ctx.fillStyle = "#83d34c";
+      ctx.fillRect(0, 525, 420, 35);
+      ctx.fillStyle = "#d9b56d";
+      ctx.fillRect(0, 540, 420, 20);
+      for (var i = 0; i < 420; i += 28) {
+        ctx.fillStyle = "#65b83e";
+        ctx.fillRect(i, 525, 14, 5);
+      }
+
+      if (started && !dead) {
+        speed += 0.32;
+        birdY += speed;
+        pipeX -= 2.6;
+
+        if (pipeX < -70) {
+          pipeX = 440;
+          pipeTop = 65 + Math.random() * 245;
+          points++;
+          if (points > best) {
+            best = points;
+            localStorage.setItem("flappyBest", best);
+          }
+        }
+
+        if (birdY < 0 || birdY + 28 > 525) dead = true;
+
+        if (92 + 17 > pipeX && 92 - 17 < pipeX + 58) {
+          if (birdY + 25 < pipeTop || birdY + 25 > pipeTop + 155) {
+            dead = true;
+          }
+        }
+      }
+
+      drawPipe(pipeX, pipeTop);
+      drawBird();
+
+      // score
+      ctx.textAlign = "center";
+      ctx.font = "bold 34px Arial";
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "white";
+      ctx.strokeText(points, 210, 55);
+      ctx.fillStyle = "#31536a";
+      ctx.fillText(points, 210, 55);
+
+      ctx.textAlign = "left";
+      ctx.font = "bold 15px Arial";
+      ctx.fillStyle = "#31536a";
+      ctx.fillText("BEST: " + best, 12, 25);
+
+      if (!started) {
+        ctx.fillStyle = "rgba(255,255,255,0.9)";
+        ctx.fillRect(55, 220, 310, 105);
+        ctx.strokeStyle = "#47758a";
+        ctx.strokeRect(55, 220, 310, 105);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#31536a";
+        ctx.font = "bold 25px Arial";
+        ctx.fillText("CLICK TO START!", 210, 260);
+        ctx.font = "17px Arial";
+        ctx.fillText("or press SPACE", 210, 292);
+      }
+
+      if (dead) {
+        ctx.fillStyle = "rgba(255,255,255,0.92)";
+        ctx.fillRect(55, 205, 310, 135);
+        ctx.strokeStyle = "#47758a";
+        ctx.strokeRect(55, 205, 310, 135);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#d64b42";
+        ctx.font = "bold 30px Arial";
+        ctx.fillText("GAME OVER!", 210, 250);
+        ctx.fillStyle = "#31536a";
+        ctx.font = "18px Arial";
+        ctx.fillText("Score: " + points + "   Best: " + best, 210, 283);
+        ctx.fillText("click to try again", 210, 315);
+      }
+
+      requestAnimationFrame(game);
+    }
+
+    game();
+  </script>
+</body>
+</html>

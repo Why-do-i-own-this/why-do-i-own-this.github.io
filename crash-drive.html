@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Crash Drive — Open World</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18251c;font-family:Arial,sans-serif}canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;inset:0;pointer-events:none;color:white;text-shadow:0 2px 4px #000;font-weight:bold}
+#brand{position:absolute;left:16px;top:14px;font-size:20px;letter-spacing:1px}#stats{position:absolute;left:16px;top:46px;font-size:14px;line-height:1.65}
+#damage{position:absolute;right:16px;top:15px;text-align:right;font-size:13px}#bar{display:block;width:150px;height:9px;border-radius:8px;background:#222;margin-top:5px;overflow:hidden}#fill{display:block;height:100%;width:100%;background:#63e57c}
+#help{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:#101820dd;padding:10px 15px;border-radius:9px;font-size:13px;white-space:nowrap}
+#reset{position:absolute;right:16px;top:90px;pointer-events:auto;border:0;border-radius:8px;padding:9px 12px;background:white;color:#111;font-weight:bold}
+#start{position:fixed;inset:0;background:#07110bcc;display:grid;place-items:center;color:white;z-index:2;text-align:center}#panel{max-width:440px;margin:20px;padding:28px;border-radius:18px;background:#111e;border:1px solid #ffffff55}#panel h1{font-size:35px;margin:0 0 8px}#panel p{line-height:1.5;color:#dce5df}#go{padding:13px 24px;border:0;border-radius:9px;background:#5be477;font-size:16px;font-weight:bold}
+</style></head><body>
+<canvas id="game"></canvas>
+<div id="hud"><div id="brand">CRASH DRIVE <span style="color:#8df59b">/// FREE ROAM</span></div>
+<div id="stats">Speed: <span id="speed">0</span> km/h<br>Vehicle: <span id="vehicle">Rally Coupe</span> · <span id="which">1/4</span><br>Map: Open countryside</div>
+<div id="damage">VEHICLE CONDITION <span id="pct">100</span>%<i id="bar"><b id="fill"></b></i></div>
+<button id="reset">Reset car · R</button><div id="help">WASD / Arrows: drive · Space: handbrake · 1–4: cars · C: camera · R: reset</div></div>
+<div id="start"><div id="panel"><h1>CRASH DRIVE</h1><p>A lightweight open-world crash-driving game. Explore winding roads, hit obstacles, and watch your car's body crumple when you crash.</p><p><b>W</b> accelerate · <b>S</b> reverse · <b>A/D</b> steer · <b>Space</b> handbrake · <b>1–4</b> change cars</p><button id="go">START DRIVING</button></div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W=innerWidth,H=innerHeight,dpr=Math.min(devicePixelRatio||1,2);
+function resize(){W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',resize);resize();
+const $=id=>document.getElementById(id);
+const vehicles=[
+{name:'Rally Coupe',color:'#1685ec',w:42,l:76,mass:1,grip:1.0},
+{name:'Sport Sedan',color:'#c83d35',w:44,l:82,mass:1.1,grip:.94},
+{name:'Trail Pickup',color:'#388b53',w:49,l:91,mass:1.35,grip:.85},
+{name:'Off-road SUV',color:'#d2a332',w:49,l:88,mass:1.5,grip:.9}
+];
+let car={x:0,y:0,a:0,vx:0,vy:0,spin:0,damage:0, dents:[],model:0};
+let cam=0,started=false,keys={},time=0,shake=0;
+const obstacles=[];
+function rand(seed){let x=Math.sin(seed*127.1+311.7)*43758.5453;return x-Math.floor(x)}
+// Endless world props in fixed world coordinates, with open clearings around main roads.
+for(let i=0;i<420;i++){let x=(rand(i+2)-.5)*2400,y=(rand(i+800)-.5)*2400;if(Math.abs(x)<115||Math.abs(y)<115)continue;obstacles.push({x,y,r:15+rand(i+30)*13,type:'tree',color:['#315f35','#3b713c','#477e43'][i%3]})}
+for(let i=0;i<45;i++){let a=i*2.399,x=Math.cos(a)*(160+rand(i+900)*420),y=Math.sin(a)*(160+rand(i+900)*420);obstacles.push({x,y,r:18,type:'rock',color:'#777d78'})}
+for(let i=0;i<34;i++){let x=120+((i*83)%560),y=-180+((i*57)%380);obstacles.push({x,y,r:24,type:'barrier',color:i%2?'#e6e5dc':'#d64c38'})}
+const roads=[{x:0,y:0,w:94,h:2100},{x:0,y:-350,w:1700,h:88},{x:420,y:0,w:88,h:1600},{x:-420,y:200,w:88,h:1450},{x:0,y:650,w:1500,h:90}];
+function roundRect(c,x,y,w,h,r){c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
+function worldToScreen(x,y){let dx=x-car.x,dy=y-car.y,co=Math.cos(car.a),si=Math.sin(car.a);let rx=dx*co-dy*si,ry=dx*si+dy*co;return {x:W/2+rx,y:H/2+ry}}
+function drawRoads(){ctx.fillStyle='#719b50';ctx.fillRect(0,0,W,H);
+for(let r of roads){let p=worldToScreen(r.x,r.y);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(-car.a);ctx.fillStyle='#353a3c';ctx.fillRect(-r.w/2,-r.h/2,r.w,r.h);ctx.strokeStyle='#e4dba9';ctx.lineWidth=3;ctx.setLineDash([22,22]);ctx.beginPath();ctx.moveTo(0,-r.h/2);ctx.lineTo(0,r.h/2);ctx.stroke();ctx.setLineDash([]);ctx.strokeStyle='#b5b9ae';ctx.lineWidth=3;ctx.strokeRect(-r.w/2,-r.h/2,r.w,r.h);ctx.restore()}
+}
+function drawProp(o){let p=worldToScreen(o.x,o.y);if(p.x<-80||p.x>W+80||p.y<-80||p.y>H+80)return;ctx.save();ctx.translate(p.x,p.y);
+if(o.type==='tree'){ctx.fillStyle='#60452d';ctx.fillRect(-5,0,10,20);ctx.fillStyle='#172e20';ctx.beginPath();ctx.arc(3,-6,o.r+3,0,Math.PI*2);ctx.fill();ctx.fillStyle=o.color;ctx.beginPath();ctx.arc(-4,-13,o.r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#63965a';ctx.beginPath();ctx.arc(-9,-18,o.r*.48,0,Math.PI*2);ctx.fill()}
+else if(o.type==='rock'){ctx.fillStyle='#555b59';ctx.beginPath();ctx.ellipse(0,0,o.r,o.r*.68,-.3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#929894';ctx.beginPath();ctx.ellipse(-5,-4,o.r*.55,o.r*.3,-.3,0,Math.PI*2);ctx.fill()}
+else{ctx.fillStyle=o.color;ctx.fillRect(-o.r/2,-o.r/2,o.r,o.r);ctx.fillStyle='#fff';ctx.fillRect(-o.r/2,-3,o.r,6)}
+ctx.restore()}
+function drawCar(){let v=vehicles[car.model];ctx.save();ctx.translate(W/2,H/2);ctx.rotate(-car.a);
+ // shadow and tires
+ ctx.fillStyle='#17201899';roundRect(ctx,-v.w*.65+4,-v.l*.48+7,v.w*1.3,v.l*.98,10);
+ ctx.fillStyle='#111';for(let sy of [-1,1])for(let sx of [-1,1])roundRect(ctx,sx*(v.w*.52)-5,sy*(v.l*.29)-8,11,23,4);
+ // main shell, with dents represented as irregular edge notches
+ ctx.fillStyle=v.color;ctx.beginPath();let dents=car.dents;ctx.moveTo(-v.w*.42,-v.l*.5);
+ ctx.lineTo(v.w*.42,-v.l*.5);ctx.lineTo(v.w*.5,-v.l*.34);
+ if(dents.length){ctx.lineTo(v.w*.42,-v.l*.28);ctx.lineTo(v.w*.5,-v.l*.17)}else ctx.lineTo(v.w*.5,-v.l*.17);
+ ctx.lineTo(v.w*.5,v.l*.38);ctx.lineTo(v.w*.34,v.l*.5);ctx.lineTo(-v.w*.34,v.l*.5);ctx.lineTo(-v.w*.5,v.l*.38);ctx.lineTo(-v.w*.5,-v.l*.17);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#101820';ctx.lineWidth=2;ctx.stroke();
+ // windows / roof
+ ctx.fillStyle='#162c3a';roundRect(ctx,-v.w*.36,-v.l*.23,v.w*.72,v.l*.43,7);
+ ctx.fillStyle='#294a5a';ctx.fillRect(-v.w*.31,-v.l*.18,v.w*.62,v.l*.14);ctx.fillStyle='#101b23';ctx.fillRect(-v.w*.31,v.l*.04,v.w*.62,v.l*.12);
+ ctx.fillStyle='#f5e9b3';ctx.fillRect(-v.w*.34,-v.l*.48,10,5);ctx.fillRect(v.w*.34-10,-v.l*.48,10,5);
+ ctx.fillStyle='#e94435';ctx.fillRect(-v.w*.34,v.l*.43,10,5);ctx.fillRect(v.w*.34-10,v.l*.43,10,5);
+ // model-specific visual additions
+ if(car.model===2){ctx.strokeStyle='#d4d8d8';ctx.lineWidth=3;ctx.strokeRect(-v.w*.39,-v.l*.03,v.w*.78,v.l*.32)}
+ if(car.model===3){ctx.fillStyle='#242a2d';ctx.fillRect(-v.w*.53,-v.l*.49,v.w*1.06,6);ctx.fillRect(-v.w*.53,v.l*.43,v.w*1.06,7)}
+ // dent creases
+ ctx.strokeStyle='#17212a';ctx.lineWidth=2;for(let d of dents){ctx.beginPath();ctx.moveTo(d.x-5,d.y-4);ctx.lineTo(d.x+5,d.y+5);ctx.stroke()}
+ ctx.restore()}
+function update(dt){let v=vehicles[car.model],throttle=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),steer=(keys.a||keys.arrowleft?1:0)-(keys.d||keys.arrowright?1:0);
+ let forwardX=Math.sin(car.a),forwardY=-Math.cos(car.a),speed=car.vx*forwardX+car.vy*forwardY;
+ let accel=throttle>0?470:throttle<0?-280:0;if(keys[' ']){car.vx*=Math.pow(.88,dt*60);car.vy*=Math.pow(.88,dt*60)}
+ car.vx+=forwardX*accel*dt/v.mass;car.vy+=forwardY*accel*dt/v.mass;
+ let turnScale=Math.min(1,Math.abs(speed)/45);car.a+=steer*turnScale*Math.sign(speed||1)*1.9*dt;
+ // lateral tire grip
+ let lateral=car.vx*(-forwardY)+car.vy*forwardX;car.vx+=forwardY*lateral*(1-Math.pow(.08,v.grip*dt*60));car.vy-=forwardX*lateral*(1-Math.pow(.08,v.grip*dt*60));
+ car.vx*=Math.pow(.992,dt*60);car.vy*=Math.pow(.992,dt*60);car.x+=car.vx*dt;car.y+=car.vy*dt;
+ // Collisions with trees, rocks and barriers
+ let radius=v.w*.43;
+ for(let o of obstacles){let dx=car.x-o.x,dy=car.y-o.y,dist=Math.hypot(dx,dy),min=radius+o.r*.72;if(dist<min){let nx=dx/(dist||1),ny=dy/(dist||1),impact=Math.abs(car.vx*nx+car.vy*ny);car.x=o.x+nx*min;car.y=o.y+ny*min;if(impact>18){car.vx-=1.65*(car.vx*nx+car.vy*ny)*nx;car.vy-=1.65*(car.vx*nx+car.vy*ny)*ny;car.damage=Math.min(100,car.damage+Math.min(20,(impact-15)*.055));car.dents.push({x:(Math.random()-.5)*v.w,y:(Math.random()-.5)*v.l});if(car.dents.length>16)car.dents.shift();shake=Math.min(16,impact*.14)}}}
+ shake*=Math.pow(.08,dt);time+=dt;
+}
+function frame(){requestAnimationFrame(frame);let dt=Math.min(.033,1/60);if(started)update(dt);
+ ctx.save();if(shake>.2)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+ if(cam===1){ctx.save();ctx.translate(W/2,H/2);ctx.scale(.72,.72);ctx.translate(-W/2,-H/2);ctx.translate(W/2,H/2);ctx.translate(-W/2,-H/2);ctx.restore()}
+ drawRoads();for(let o of obstacles)drawProp(o);drawCar();
+ // soft vignette
+ let g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.25,W/2,H/2,Math.max(W,H)*.72);g.addColorStop(0,'#00000000');g.addColorStop(1,'#07120b55');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.restore();
+ let kmh=Math.round(Math.hypot(car.vx,car.vy)*.24);$('speed').textContent=kmh;$('pct').textContent=Math.round(100-car.damage);$('fill').style.width=(100-car.damage)+'%';$('fill').style.background=car.damage>65?'#e74c3c':car.damage>30?'#f1c34a':'#63e57c';
+}
+function reset(){car.x=0;car.y=0;car.a=0;car.vx=car.vy=car.spin=car.damage=0;car.dents=[]}
+function select(n){car.model=(n+4)%4;$('vehicle').textContent=vehicles[car.model].name;$('which').textContent=(car.model+1)+'/4'}
+addEventListener('keydown',e=>{let k=e.key.toLowerCase();keys[k]=true;if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();if(k==='r')reset();if(k==='c')cam=(cam+1)%2;if('1234'.includes(k))select(Number(k)-1)});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+$('reset').onclick=reset;$('go').onclick=()=>{$('start').style.display='none';started=true};
+frame();
+})();
+</script></body></html>

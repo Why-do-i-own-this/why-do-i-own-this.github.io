@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Flappy Bird</title>
+  <style>
+    body {
+      background: #eeeeee;
+      font-family: Arial, sans-serif;
+      text-align: center;
+    }
+    h1 {
+      color: #333333;
+      font-size: 28px;
+    }
+    canvas {
+      background: #87ceeb;
+      border: 3px solid #333333;
+      display: block;
+      margin: 10px auto;
+    }
+    p { color: #333333; }
+  </style>
+</head>
+<body>
+  <h1>Flappy Bird</h1>
+  <p>Press SPACE or click to flap!</p>
+  <canvas id="game" width="400" height="400"></canvas>
+
+  <script>
+    var canvas = document.getElementById("game");
+    var ctx = canvas.getContext("2d");
+
+    var birdY = 180;
+    var birdSpeed = 0;
+    var pipeX = 400;
+    var gapY = 170;
+    var score = 0;
+    var started = false;
+    var gameOver = false;
+
+    function flap() {
+      if (gameOver) {
+        birdY = 180;
+        birdSpeed = 0;
+        pipeX = 400;
+        gapY = 170;
+        score = 0;
+        gameOver = false;
+        started = true;
+      }
+      started = true;
+      birdSpeed = -5;
+    }
+
+    canvas.addEventListener("click", flap);
+    document.addEventListener("keydown", function(e) {
+      if (e.code === "Space") {
+        e.preventDefault();
+        flap();
+      }
+    });
+
+    function draw() {
+      // sky
+      ctx.fillStyle = "#87ceeb";
+      ctx.fillRect(0, 0, 400, 400);
+
+      // sun
+      ctx.fillStyle = "yellow";
+      ctx.beginPath();
+      ctx.arc(345, 48, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      // clouds
+      ctx.fillStyle = "white";
+      ctx.fillRect(45, 65, 55, 15);
+      ctx.fillRect(60, 52, 25, 25);
+      ctx.fillRect(235, 105, 55, 15);
+      ctx.fillRect(250, 92, 25, 25);
+
+      if (started && !gameOver) {
+        birdSpeed += 0.25;
+        birdY += birdSpeed;
+        pipeX -= 2;
+
+        if (pipeX < -50) {
+          pipeX = 400;
+          gapY = 90 + Math.random() * 170;
+          score++;
+        }
+
+        if (birdY < 0 || birdY + 20 > 350) {
+          gameOver = true;
+        }
+
+        if (85 + 20 > pipeX && 85 < pipeX + 50) {
+          if (birdY < gapY || birdY + 20 > gapY + 110) {
+            gameOver = true;
+          }
+        }
+      }
+
+      // pipes
+      ctx.fillStyle = "#20a020";
+      ctx.fillRect(pipeX, 0, 50, gapY);
+      ctx.fillRect(pipeX - 5, gapY - 15, 60, 15);
+      ctx.fillRect(pipeX, gapY + 110, 50, 350);
+      ctx.fillRect(pipeX - 5, gapY + 110, 60, 15);
+
+      // bird
+      ctx.fillStyle = "yellow";
+      ctx.fillRect(85, birdY, 20, 20);
+      ctx.fillStyle = "black";
+      ctx.fillRect(99, birdY + 4, 4, 4);
+      ctx.fillStyle = "orange";
+      ctx.fillRect(104, birdY + 10, 9, 5);
+
+      // ground
+      ctx.fillStyle = "#55aa33";
+      ctx.fillRect(0, 350, 400, 50);
+      ctx.fillStyle = "#c99b55";
+      ctx.fillRect(0, 365, 400, 35);
+
+      // score
+      ctx.fillStyle = "white";
+      ctx.font = "bold 28px Arial";
+      ctx.textAlign = "center";
+      ctx.fillText(score, 200, 35);
+
+      if (!started) {
+        ctx.fillStyle = "black";
+        ctx.font = "20px Arial";
+        ctx.fillText("Click or press SPACE to start", 200, 220);
+      }
+
+      if (gameOver) {
+        ctx.fillStyle = "black";
+        ctx.font = "28px Arial";
+        ctx.fillText("Game Over!", 200, 205);
+        ctx.font = "17px Arial";
+        ctx.fillText("Click to play again", 200, 235);
+      }
+
+      requestAnimationFrame(draw);
+    }
+
+    draw();
+  </script>
+</body>
+</html>
